@@ -1,12 +1,11 @@
 import type { AppProps } from "next/app";
 import { useState } from "react";
 import { CssBaseline } from "@mui/material";
-import { ThemeProvider, createTheme } from "@mui/material/styles";
+import { ThemeProvider, createTheme, type ThemeOptions } from "@mui/material/styles";
 import { light } from "../scss/MaterialTheme";
 
 export default function App({ Component, pageProps }: AppProps) {
-  // @ts-ignore
-  const [theme, setTheme] = useState(createTheme(light));
+  const [theme] = useState(() => createTheme(light as ThemeOptions));
 
   // Socket.io, Redux, Mui ...
   return (
