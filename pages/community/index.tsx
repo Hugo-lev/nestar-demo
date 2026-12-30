@@ -1,15 +1,20 @@
+import { Stack } from "@mui/material";
 import type { NextPage } from "next";
 import withLayoutBasic from "../../libs/components/layout/LayoutBasic";
+import useDeviceDetect from "../../libs/hooks/useDeviceDetect";
 
 const Community: NextPage = () => {
-  return (
-    <div>
-      COMMUNITY{" "}
-      <button onClick={() => alert("Hello MIT")} style={{ margin: "15px" }}>
-        PressMe
-      </button>
-    </div>
-  );
+  const device = useDeviceDetect();
+
+  if (device === "mobile") {
+    return <Stack>COMMUNITY MOBILE</Stack>;
+  } else {
+    return (
+      <div style={{ margin: "20px 0" }}>
+        <Stack className="container">COMMUNITY</Stack>
+      </div>
+    );
+  }
 };
 
 export default withLayoutBasic(Community);
