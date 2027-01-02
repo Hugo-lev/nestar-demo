@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NextPage } from 'next';
 import useDeviceDetect from '../../hooks/useDeviceDetect';
 import { Pagination, Stack, Typography } from '@mui/material';
@@ -7,6 +7,8 @@ import { useReactiveVar } from '@apollo/client';
 import { userVar } from '../../../apollo/store';
 import { T } from '../../types/common';
 import { BoardArticle } from '../../types/board-article/board-article';
+import { useQuery } from '@apollo/client';
+import { GET_BOARD_ARTICLES } from '../../../apollo/user/query';
 
 const MyArticles: NextPage = ({ initialInput, ...props }: T) => {
 	const device = useDeviceDetect();
@@ -17,6 +19,14 @@ const MyArticles: NextPage = ({ initialInput, ...props }: T) => {
 	});
 	const [boardArticles, setBoardArticles] = useState<BoardArticle[]>([]);
 	const [totalCount, setTotalCount] = useState<number>(0);
+	const { data } = useQuery(GET_BOARD_ARTICLES, {
+		variables: { input: { ...searchCommunity, search: { articleCategory: 'FREE', memberId: user._id } } },
+		fetchPolicy: 'network-only',
+	});
+	useEffect(() => {
+		setBoardArticles(data?.getBoardArticles?.list ?? []);
+		setTotalCount(data?.getBoardArticles?.metaCounter?.total ?? 0);
+	}, [data]);
 
 	/** APOLLO REQUESTS **/
 
@@ -25,10 +35,7 @@ const MyArticles: NextPage = ({ initialInput, ...props }: T) => {
 		setSearchCommunity({ ...searchCommunity, page: value });
 	};
 
-	if (device === 'mobile') {
-		return <>ARTICLE PAGE MOBILE</>;
-	} else
-		return (
+	return (
 			<div id="my-articles-page">
 				<Stack className="main-title-box">
 					<Stack className="right-box">

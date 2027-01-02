@@ -50,10 +50,7 @@ export const PropertyCard = (props: PropertyCardProps) => {
 		setAnchorEl(null);
 	};
 
-	if (device === 'mobile') {
-		return <div>MOBILE PROPERTY CARD</div>;
-	} else
-		return (
+	return (
 			<Stack className="property-card-box">
 				<Stack className="image-box" onClick={() => pushPropertyDetail(property?._id)}>
 					<img src={`${process.env.REACT_APP_API_URL}/${property.propertyImages[0]}`} alt="" />

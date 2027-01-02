@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Box, Button, FormControl, MenuItem, Stack, Typography, Select, TextField } from '@mui/material';
 import { BoardArticleCategory } from '../../enums/board-article.enum';
 import { Editor } from '@toast-ui/react-editor';
@@ -7,6 +7,9 @@ import { REACT_APP_API_URL } from '../../config';
 import { useRouter } from 'next/router';
 import axios from 'axios';
 import { T } from '../../types/common';
+import { useMutation } from '@apollo/client';
+import { CREATE_BOARD_ARTICLE } from '../../../apollo/user/mutation';
+import { sweetErrorHandling, sweetTopSuccessAlert } from '../../sweetAlert';
 import '@toast-ui/editor/dist/toastui-editor.css';
 
 const TuiEditor = () => {
@@ -14,16 +17,12 @@ const TuiEditor = () => {
 		token = getJwtToken(),
 		router = useRouter();
 	const [articleCategory, setArticleCategory] = useState<BoardArticleCategory>(BoardArticleCategory.FREE);
+	const [articleTitle, setArticleTitle] = useState('');
+	const [articleContent, setArticleContent] = useState('');
+	const [articleImage, setArticleImage] = useState('');
+	const [createArticleMutation, { loading }] = useMutation(CREATE_BOARD_ARTICLE);
 
 	/** APOLLO REQUESTS **/
-
-	const memoizedValues = useMemo(() => {
-		const articleTitle = '',
-			articleContent = '',
-			articleImage = '';
-
-		return { articleTitle, articleContent, articleImage };
-	}, []);
 
 	/** HANDLERS **/
 	const uploadImage = async (image: any) => {
@@ -58,12 +57,11 @@ const TuiEditor = () => {
 			});
 
 			const responseImage = response.data.data.imageUploader;
-			console.log('=responseImage: ', responseImage);
-			memoizedValues.articleImage = responseImage;
+			setArticleImage(responseImage);
 
 			return `${REACT_APP_API_URL}/${responseImage}`;
 		} catch (err) {
-			console.log('Error, uploadImage:', err);
+			await sweetErrorHandling(err);
 		}
 	};
 
@@ -72,16 +70,35 @@ const TuiEditor = () => {
 	};
 
 	const articleTitleHandler = (e: T) => {
-		console.log(e.target.value);
-		memoizedValues.articleTitle = e.target.value;
+		setArticleTitle(e.target.value);
 	};
 
-	const handleRegisterButton = async () => {};
+	const submitArticleHandler = async () => {
+		if (!articleTitle.trim() || !articleContent.trim()) return;
+		if (!token) {
+			await router.push(`/account/join?referrer=${encodeURIComponent(router.asPath)}`);
+			return;
+		}
+		try {
+			await createArticleMutation({
+				variables: {
+					input: {
+						articleCategory,
+						articleTitle: articleTitle.trim(),
+						articleContent,
+						articleImage,
+					},
+				},
+			});
+			await sweetTopSuccessAlert('Article published');
+			await router.push(`/community?articleCategory=${articleCategory}`);
+		} catch (error) {
+			await sweetErrorHandling(error);
+		}
+	};
 
 	const doDisabledCheck = () => {
-		if (memoizedValues.articleContent === '' || memoizedValues.articleTitle === '') {
-			return true;
-		}
+		return loading || articleContent.trim() === '' || articleTitle.trim() === '';
 	};
 
 	return (
@@ -112,6 +129,7 @@ const TuiEditor = () => {
 						Title
 					</Typography>
 					<TextField
+						value={articleTitle}
 						onChange={articleTitleHandler}
 						id="filled-basic"
 						label="Type Title"
@@ -133,6 +151,7 @@ const TuiEditor = () => {
 					['ul', 'ol', 'task'],
 				]}
 				ref={editorRef}
+				onChange={() => setArticleContent(editorRef.current?.getInstance().getMarkdown() ?? '')}
 				hooks={{
 					addImageBlobHook: async (image: any, callback: any) => {
 						const uploadedImageURL = await uploadImage(image);
@@ -150,7 +169,8 @@ const TuiEditor = () => {
 					variant="contained"
 					color="primary"
 					style={{ margin: '30px', width: '250px', height: '45px' }}
-					onClick={handleRegisterButton}
+					onClick={submitArticleHandler}
+					disabled={doDisabledCheck()}
 				>
 					Register
 				</Button>

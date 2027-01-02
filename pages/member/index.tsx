@@ -8,11 +8,12 @@ import MemberProperties from '../../libs/components/member/MemberProperties';
 import { useRouter } from 'next/router';
 import MemberFollowers from '../../libs/components/member/MemberFollowers';
 import MemberArticles from '../../libs/components/member/MemberArticles';
-import { useReactiveVar } from '@apollo/client';
+import { useApolloClient, useMutation, useReactiveVar } from '@apollo/client';
 import { sweetErrorHandling } from '../../libs/sweetAlert';
 import MemberFollowings from '../../libs/components/member/MemberFollowings';
 import { userVar } from '../../apollo/store';
 import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
+import { SUBSCRIBE, UNSUBSCRIBE } from '../../apollo/user/mutation';
 
 export const getStaticProps = async ({ locale }: any) => ({
 	props: {
@@ -25,6 +26,9 @@ const MemberPage: NextPage = () => {
 	const router = useRouter();
 	const category: any = router.query?.category;
 	const user = useReactiveVar(userVar);
+	const client = useApolloClient();
+	const [subscribeMutation] = useMutation(SUBSCRIBE);
+	const [unsubscribeMutation] = useMutation(UNSUBSCRIBE);
 
 	/** APOLLO REQUESTS **/
 
@@ -44,9 +48,27 @@ const MemberPage: NextPage = () => {
 	}, [category, router]);
 
 	/** HANDLERS **/
-	const subscribeHandler = async (id: string, refetch: any, query: any) => {};
+	const subscribeHandler = async (id: string) => {
+		if (!user._id) {
+			await router.push(`/account/join?referrer=${encodeURIComponent(router.asPath)}`);
+			return;
+		}
+		try {
+			await subscribeMutation({ variables: { input: id } });
+			await client.refetchQueries({ include: 'active' });
+		} catch (error) {
+			await sweetErrorHandling(error);
+		}
+	};
 
-	const unsubscribeHandler = async (id: string, refetch: any, query: any) => {};
+	const unsubscribeHandler = async (id: string) => {
+		try {
+			await unsubscribeMutation({ variables: { input: id } });
+			await client.refetchQueries({ include: 'active' });
+		} catch (error) {
+			await sweetErrorHandling(error);
+		}
+	};
 
 	const redirectToMemberPageHandler = async (memberId: string) => {
 		try {
@@ -57,10 +79,7 @@ const MemberPage: NextPage = () => {
 		}
 	};
 
-	if (device === 'mobile') {
-		return <>MEMBER PAGE MOBILE</>;
-	} else {
-		return (
+	return (
 			<div id="member-page" style={{ position: 'relative' }}>
 				<div className="container">
 					<Stack className={'member-page'}>
@@ -92,8 +111,7 @@ const MemberPage: NextPage = () => {
 					</Stack>
 				</div>
 			</div>
-		);
-	}
+	);
 };
 
 export default withLayoutBasic(MemberPage);

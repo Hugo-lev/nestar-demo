@@ -6,7 +6,7 @@ import PropertyBigCard from '../../libs/components/common/PropertyBigCard';
 import ReviewCard from '../../libs/components/agent/ReviewCard';
 import { Box, Button, Pagination, Stack, Typography } from '@mui/material';
 import StarIcon from '@mui/icons-material/Star';
-import { useReactiveVar } from '@apollo/client';
+import { useMutation, useQuery, useReactiveVar } from '@apollo/client';
 import { useRouter } from 'next/router';
 import { Property } from '../../libs/types/property/property';
 import { Member } from '../../libs/types/member/member';
@@ -18,6 +18,8 @@ import { Comment } from '../../libs/types/comment/comment';
 import { CommentGroup } from '../../libs/enums/comment.enum';
 import { REACT_APP_API_URL } from '../../libs/config';
 import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
+import { GET_COMMENTS, GET_MEMBER, GET_PROPERTIES } from '../../apollo/user/query';
+import { CREATE_COMMENT } from '../../apollo/user/mutation';
 
 export const getStaticProps = async ({ locale }: any) => ({
 	props: {
@@ -42,15 +44,46 @@ const AgentDetail: NextPage = ({ initialInput, initialComment, ...props }: any) 
 		commentContent: '',
 		commentRefId: '',
 	});
+	const { data: memberData } = useQuery(GET_MEMBER, {
+		variables: { input: mbId ?? '' },
+		skip: !mbId,
+		fetchPolicy: 'network-only',
+	});
+	const { data: propertiesData } = useQuery(GET_PROPERTIES, {
+		variables: { input: searchFilter },
+		skip: !mbId,
+		fetchPolicy: 'network-only',
+	});
+	const { data: commentsData, refetch: refetchComments } = useQuery(GET_COMMENTS, {
+		variables: { input: commentInquiry },
+		skip: !mbId,
+		fetchPolicy: 'network-only',
+	});
+	const [createCommentMutation] = useMutation(CREATE_COMMENT);
 
 	/** APOLLO REQUESTS **/
 	/** LIFECYCLES **/
 	useEffect(() => {
-		if (router.query.agentId) setMbId(router.query.agentId as string);
+		if (router.query.agentId) {
+			const id = router.query.agentId as string;
+			setMbId(id);
+			setSearchFilter((current) => ({ ...current, search: { ...current.search, memberId: id } }));
+			setCommentInquiry((current) => ({ ...current, search: { commentRefId: id } }));
+			setInsertCommentData((current) => ({ ...current, commentRefId: id }));
+		}
 	}, [router]);
 
-	useEffect(() => {}, [searchFilter]);
-	useEffect(() => {}, [commentInquiry]);
+	useEffect(() => {
+		setAgent(memberData?.getMember ?? null);
+	}, [memberData]);
+	useEffect(() => {
+		setAgentProperties(propertiesData?.getProperties?.list ?? []);
+		setPropertyTotal(propertiesData?.getProperties?.metaCounter?.total ?? 0);
+	}, [propertiesData]);
+	useEffect(() => {
+		setAgentComments(commentsData?.getComments?.list ?? []);
+		setCommentTotal(commentsData?.getComments?.metaCounter?.total ?? 0);
+	}, [commentsData]);
 
 	/** HANDLERS **/
 	const redirectToMemberPageHandler = async (memberId: string) => {
@@ -63,26 +96,31 @@ const AgentDetail: NextPage = ({ initialInput, initialComment, ...props }: any) 
 	};
 
 	const propertyPaginationChangeHandler = async (event: ChangeEvent<unknown>, value: number) => {
-		searchFilter.page = value;
-		setSearchFilter({ ...searchFilter });
+		setSearchFilter((current) => ({ ...current, page: value }));
 	};
 
 	const commentPaginationChangeHandler = async (event: ChangeEvent<unknown>, value: number) => {
-		commentInquiry.page = value;
-		setCommentInquiry({ ...commentInquiry });
+		setCommentInquiry((current) => ({ ...current, page: value }));
 	};
 
 	const createCommentHandler = async () => {
 		try {
+			if (!user._id) {
+				await router.push(`/account/join?referrer=${encodeURIComponent(router.asPath)}`);
+				return;
+			}
+			if (!mbId || !insertCommentData.commentContent.trim()) return;
+			await createCommentMutation({
+				variables: { input: { ...insertCommentData, commentContent: insertCommentData.commentContent.trim() } },
+			});
+			setInsertCommentData((current) => ({ ...current, commentContent: '' }));
+			await refetchComments();
 		} catch (err: any) {
 			sweetErrorHandling(err).then();
 		}
 	};
 
-	if (device === 'mobile') {
-		return <div>AGENT DETAIL PAGE MOBILE</div>;
-	} else {
-		return (
+	return (
 			<Stack className={'agent-detail-page'}>
 				<Stack className={'container'}>
 					<Stack className={'agent-info'}>
@@ -195,8 +233,7 @@ const AgentDetail: NextPage = ({ initialInput, initialComment, ...props }: any) 
 					</Stack>
 				</Stack>
 			</Stack>
-		);
-	}
+	);
 };
 
 AgentDetail.defaultProps = {

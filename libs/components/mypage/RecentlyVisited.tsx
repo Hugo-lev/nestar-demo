@@ -1,16 +1,23 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NextPage } from 'next';
 import useDeviceDetect from '../../hooks/useDeviceDetect';
 import { Pagination, Stack, Typography } from '@mui/material';
 import PropertyCard from '../property/PropertyCard';
 import { Property } from '../../types/property/property';
 import { T } from '../../types/common';
+import { useQuery } from '@apollo/client';
+import { GET_VISITED } from '../../../apollo/user/query';
 
 const RecentlyVisited: NextPage = () => {
 	const device = useDeviceDetect();
 	const [recentlyVisited, setRecentlyVisited] = useState<Property[]>([]);
 	const [total, setTotal] = useState<number>(0);
 	const [searchVisited, setSearchVisited] = useState<T>({ page: 1, limit: 6 });
+	const { data } = useQuery(GET_VISITED, { variables: { input: searchVisited }, fetchPolicy: 'network-only' });
+	useEffect(() => {
+		setRecentlyVisited(data?.getVisited?.list ?? []);
+		setTotal(data?.getVisited?.metaCounter?.total ?? 0);
+	}, [data]);
 
 	/** APOLLO REQUESTS **/
 
@@ -19,10 +26,7 @@ const RecentlyVisited: NextPage = () => {
 		setSearchVisited({ ...searchVisited, page: value });
 	};
 
-	if (device === 'mobile') {
-		return <div>NESTAR MY FAVORITES MOBILE</div>;
-	} else {
-		return (
+	return (
 			<div id="my-favorites-page">
 				<Stack className="main-title-box">
 					<Stack className="right-box">
@@ -61,8 +65,7 @@ const RecentlyVisited: NextPage = () => {
 					</Stack>
 				) : null}
 			</div>
-		);
-	}
+	);
 };
 
 export default RecentlyVisited;

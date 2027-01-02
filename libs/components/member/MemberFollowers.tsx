@@ -9,6 +9,8 @@ import { REACT_APP_API_URL } from '../../config';
 import FavoriteIcon from '@mui/icons-material/Favorite';
 import FavoriteBorderIcon from '@mui/icons-material/FavoriteBorder';
 import { userVar } from '../../../apollo/store';
+import { useQuery } from '@apollo/client';
+import { GET_MEMBER_FOLLOWERS } from '../../../apollo/user/query';
 import { T } from '../../types/common';
 
 interface MemberFollowsProps {
@@ -27,6 +29,10 @@ const MemberFollowers = (props: MemberFollowsProps) => {
 	const [followInquiry, setFollowInquiry] = useState<FollowInquiry>(initialInput);
 	const [memberFollowers, setMemberFollowers] = useState<Follower[]>([]);
 	const user = useReactiveVar(userVar);
+	const { data } = useQuery(GET_MEMBER_FOLLOWERS, {
+		variables: { input: followInquiry },
+		fetchPolicy: 'network-only',
+	});
 
 	/** APOLLO REQUESTS **/
 
@@ -37,7 +43,10 @@ const MemberFollowers = (props: MemberFollowsProps) => {
 		else setFollowInquiry({ ...followInquiry, search: { followingId: user?._id } });
 	}, [router]);
 
-	useEffect(() => {}, [followInquiry]);
+	useEffect(() => {
+		setMemberFollowers(data?.getMemberFollowers?.list ?? []);
+		setTotal(data?.getMemberFollowers?.metaCounter?.total ?? 0);
+	}, [data]);
 
 	/** HANDLERS **/
 	const paginationHandler = async (event: ChangeEvent<unknown>, value: number) => {
@@ -45,10 +54,7 @@ const MemberFollowers = (props: MemberFollowsProps) => {
 		setFollowInquiry({ ...followInquiry });
 	};
 
-	if (device === 'mobile') {
-		return <div>NESTAR FOLLOWS MOBILE</div>;
-	} else {
-		return (
+	return (
 			<div id="member-follows-page">
 				<Stack className="main-title-box">
 					<Stack className="right-box">
@@ -144,8 +150,7 @@ const MemberFollowers = (props: MemberFollowsProps) => {
 					</Stack>
 				)}
 			</div>
-		);
-	}
+	);
 };
 
 MemberFollowers.defaultProps = {

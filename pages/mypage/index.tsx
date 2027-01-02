@@ -18,6 +18,8 @@ import MemberFollowers from '../../libs/components/member/MemberFollowers';
 import { sweetErrorHandling } from '../../libs/sweetAlert';
 import MemberFollowings from '../../libs/components/member/MemberFollowings';
 import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
+import { useApolloClient, useMutation } from '@apollo/client';
+import { SUBSCRIBE, UNSUBSCRIBE } from '../../apollo/user/mutation';
 
 export const getStaticProps = async ({ locale }: any) => ({
 	props: {
@@ -30,17 +32,22 @@ const MyPage: NextPage = () => {
 	const user = useReactiveVar(userVar);
 	const router = useRouter();
 	const category: any = router.query?.category ?? 'myProfile';
+	const client = useApolloClient();
+	const [subscribeMutation] = useMutation(SUBSCRIBE);
+	const [unsubscribeMutation] = useMutation(UNSUBSCRIBE);
 
 	/** APOLLO REQUESTS **/
 
 	/** LIFECYCLES **/
 	useEffect(() => {
 		if (!user._id) router.push('/').then();
-	}, [user]);
+	}, [router, user._id]);
 
 	/** HANDLERS **/
 	const subscribeHandler = async (id: string, refetch: any, query: any) => {
 		try {
+			await subscribeMutation({ variables: { input: id } });
+			await client.refetchQueries({ include: 'active' });
 		} catch (err: any) {
 			sweetErrorHandling(err).then();
 		}
@@ -48,6 +55,8 @@ const MyPage: NextPage = () => {
 
 	const unsubscribeHandler = async (id: string, refetch: any, query: any) => {
 		try {
+			await unsubscribeMutation({ variables: { input: id } });
+			await client.refetchQueries({ include: 'active' });
 		} catch (err: any) {
 			sweetErrorHandling(err).then();
 		}
@@ -62,10 +71,7 @@ const MyPage: NextPage = () => {
 		}
 	};
 
-	if (device === 'mobile') {
-		return <div>MY PAGE</div>;
-	} else {
-		return (
+	return (
 			<div id="my-page" style={{ position: 'relative' }}>
 				<div className="container">
 					<Stack className={'my-page'}>
@@ -102,8 +108,7 @@ const MyPage: NextPage = () => {
 					</Stack>
 				</div>
 			</div>
-		);
-	}
+	);
 };
 
 export default withLayoutBasic(MyPage);

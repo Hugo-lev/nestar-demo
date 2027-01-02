@@ -1,15 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NextPage } from 'next';
 import { Pagination, Stack, Typography } from '@mui/material';
 import useDeviceDetect from '../../hooks/useDeviceDetect';
 import { PropertyCard } from './PropertyCard';
-import { useReactiveVar } from '@apollo/client';
+import { useMutation, useQuery, useReactiveVar } from '@apollo/client';
 import { Property } from '../../types/property/property';
 import { AgentPropertiesInquiry } from '../../types/property/property.input';
 import { T } from '../../types/common';
 import { PropertyStatus } from '../../enums/property.enum';
 import { userVar } from '../../../apollo/store';
 import { useRouter } from 'next/router';
+import { GET_AGENT_PROPERTIES } from '../../../apollo/user/query';
+import { UPDATE_PROPERTY } from '../../../apollo/user/mutation';
+import { sweetErrorHandling, sweetTopSuccessAlert } from '../../sweetAlert';
 
 const MyProperties: NextPage = ({ initialInput, ...props }: any) => {
 	const device = useDeviceDetect();
@@ -18,6 +21,12 @@ const MyProperties: NextPage = ({ initialInput, ...props }: any) => {
 	const [total, setTotal] = useState<number>(0);
 	const user = useReactiveVar(userVar);
 	const router = useRouter();
+	const { data, refetch } = useQuery(GET_AGENT_PROPERTIES, {
+		variables: { input: searchFilter },
+		skip: user?.memberType !== 'AGENT',
+		fetchPolicy: 'network-only',
+	});
+	const [updatePropertyMutation] = useMutation(UPDATE_PROPERTY);
 
 	/** APOLLO REQUESTS **/
 
@@ -30,18 +39,36 @@ const MyProperties: NextPage = ({ initialInput, ...props }: any) => {
 		setSearchFilter({ ...searchFilter, search: { propertyStatus: value } });
 	};
 
-	const deletePropertyHandler = async (id: string) => {};
+	useEffect(() => {
+		setAgentProperties(data?.getAgentProperties?.list ?? []);
+		setTotal(data?.getAgentProperties?.metaCounter?.total ?? 0);
+	}, [data]);
 
-	const updatePropertyHandler = async (status: string, id: string) => {};
+	useEffect(() => {
+		if (user?._id && user?.memberType !== 'AGENT') void router.replace('/');
+	}, [router, user?._id, user?.memberType]);
 
-	if (user?.memberType !== 'AGENT') {
-		router.back();
-	}
+	const deletePropertyHandler = async (id: string) => {
+		try {
+			await updatePropertyMutation({ variables: { input: { _id: id, propertyStatus: PropertyStatus.DELETE } } });
+			await refetch();
+			await sweetTopSuccessAlert('Property removed');
+		} catch (error) {
+			await sweetErrorHandling(error);
+		}
+	};
 
-	if (device === 'mobile') {
-		return <div>NESTAR PROPERTIES MOBILE</div>;
-	} else {
-		return (
+	const updatePropertyHandler = async (status: string, id: string) => {
+		try {
+			await updatePropertyMutation({ variables: { input: { _id: id, propertyStatus: status } } });
+			await refetch();
+			await sweetTopSuccessAlert('Property status updated');
+		} catch (error) {
+			await sweetErrorHandling(error);
+		}
+	};
+
+	return (
 			<div id="my-property-page">
 				<Stack className="main-title-box">
 					<Stack className="right-box">
@@ -109,8 +136,7 @@ const MyProperties: NextPage = ({ initialInput, ...props }: any) => {
 					</Stack>
 				</Stack>
 			</div>
-		);
-	}
+	);
 };
 
 MyProperties.defaultProps = {

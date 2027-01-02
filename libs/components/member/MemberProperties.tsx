@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { useQuery } from '@apollo/client';
+import { GET_PROPERTIES } from '../../../apollo/user/query';
 import { NextPage } from 'next';
 import { Pagination, Stack, Typography } from '@mui/material';
 import useDeviceDetect from '../../hooks/useDeviceDetect';
@@ -15,11 +17,18 @@ const MyProperties: NextPage = ({ initialInput, ...props }: any) => {
 	const [searchFilter, setSearchFilter] = useState<PropertiesInquiry>({ ...initialInput });
 	const [agentProperties, setAgentProperties] = useState<Property[]>([]);
 	const [total, setTotal] = useState<number>(0);
+	const { data } = useQuery(GET_PROPERTIES, {
+		variables: { input: searchFilter },
+		fetchPolicy: 'network-only',
+	});
 
 	/** APOLLO REQUESTS **/
 
 	/** LIFECYCLES **/
-	useEffect(() => {}, [searchFilter]);
+	useEffect(() => {
+		setAgentProperties(data?.getProperties?.list ?? []);
+		setTotal(data?.getProperties?.metaCounter?.total ?? 0);
+	}, [data]);
 
 	useEffect(() => {
 		if (memberId)
@@ -31,10 +40,7 @@ const MyProperties: NextPage = ({ initialInput, ...props }: any) => {
 		setSearchFilter({ ...searchFilter, page: value });
 	};
 
-	if (device === 'mobile') {
-		return <div>NESTAR PROPERTIES MOBILE</div>;
-	} else {
-		return (
+	return (
 			<div id="member-properties-page">
 				<Stack className="main-title-box">
 					<Stack className="right-box">
@@ -80,8 +86,7 @@ const MyProperties: NextPage = ({ initialInput, ...props }: any) => {
 					</Stack>
 				</Stack>
 			</div>
-		);
-	}
+	);
 };
 
 MyProperties.defaultProps = {

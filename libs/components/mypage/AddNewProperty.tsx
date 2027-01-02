@@ -8,8 +8,12 @@ import { PropertyInput } from '../../types/property/property.input';
 import axios from 'axios';
 import { getJwtToken } from '../../auth';
 import { sweetMixinErrorAlert } from '../../sweetAlert';
-import { useReactiveVar } from '@apollo/client';
+import { useMutation, useQuery, useReactiveVar } from '@apollo/client';
 import { userVar } from '../../../apollo/store';
+import { CREATE_PROPERTY, UPDATE_PROPERTY } from '../../../apollo/user/mutation';
+import { GET_PROPERTY } from '../../../apollo/user/query';
+import { PropertyUpdate } from '../../types/property/property.update';
+import { sweetErrorHandling, sweetTopSuccessAlert } from '../../sweetAlert';
 
 const AddProperty = ({ initialValues, ...props }: any) => {
 	const device = useDeviceDetect();
@@ -20,34 +24,46 @@ const AddProperty = ({ initialValues, ...props }: any) => {
 	const [propertyLocation, setPropertyLocation] = useState<PropertyLocation[]>(Object.values(PropertyLocation));
 	const token = getJwtToken();
 	const user = useReactiveVar(userVar);
+	const propertyId = typeof router.query.propertyId === 'string' ? router.query.propertyId : '';
+	const { data: propertyData } = useQuery(GET_PROPERTY, {
+		variables: { input: propertyId },
+		skip: !propertyId,
+		fetchPolicy: 'network-only',
+	});
+	const [createPropertyMutation, { loading: creating }] = useMutation(CREATE_PROPERTY);
+	const [updatePropertyMutation, { loading: updating }] = useMutation(UPDATE_PROPERTY);
 
 	/** APOLLO REQUESTS **/
-	let getPropertyData: any, getPropertyLoading: any;
-
 	/** LIFECYCLES **/
 	useEffect(() => {
-		setInsertPropertyData({
-			...insertPropertyData,
-			propertyTitle: getPropertyData?.getProperty ? getPropertyData?.getProperty?.propertyTitle : '',
-			propertyPrice: getPropertyData?.getProperty ? getPropertyData?.getProperty?.propertyPrice : 0,
-			propertyType: getPropertyData?.getProperty ? getPropertyData?.getProperty?.propertyType : '',
-			propertyLocation: getPropertyData?.getProperty ? getPropertyData?.getProperty?.propertyLocation : '',
-			propertyAddress: getPropertyData?.getProperty ? getPropertyData?.getProperty?.propertyAddress : '',
-			propertyBarter: getPropertyData?.getProperty ? getPropertyData?.getProperty?.propertyBarter : false,
-			propertyRent: getPropertyData?.getProperty ? getPropertyData?.getProperty?.propertyRent : false,
-			propertyRooms: getPropertyData?.getProperty ? getPropertyData?.getProperty?.propertyRooms : 0,
-			propertyBeds: getPropertyData?.getProperty ? getPropertyData?.getProperty?.propertyBeds : 0,
-			propertySquare: getPropertyData?.getProperty ? getPropertyData?.getProperty?.propertySquare : 0,
-			propertyDesc: getPropertyData?.getProperty ? getPropertyData?.getProperty?.propertyDesc : '',
-			propertyImages: getPropertyData?.getProperty ? getPropertyData?.getProperty?.propertyImages : [],
-		});
-	}, [getPropertyLoading, getPropertyData]);
+		const property = propertyData?.getProperty;
+		if (property) {
+			setInsertPropertyData((current) => ({
+				...current,
+				propertyTitle: property.propertyTitle,
+				propertyPrice: property.propertyPrice,
+				propertyType: property.propertyType,
+				propertyLocation: property.propertyLocation,
+				propertyAddress: property.propertyAddress,
+				propertyBarter: property.propertyBarter,
+				propertyRent: property.propertyRent,
+				propertyRooms: property.propertyRooms,
+				propertyBeds: property.propertyBeds,
+				propertySquare: property.propertySquare,
+				propertyDesc: property.propertyDesc,
+				propertyImages: property.propertyImages ?? [],
+			}));
+		}
+	}, [propertyData]);
+	useEffect(() => {
+		if (user._id && user.memberType !== 'AGENT') void router.replace('/mypage');
+	}, [router, user._id, user.memberType]);
 
 	/** HANDLERS **/
 	async function uploadImages() {
 		try {
 			const formData = new FormData();
-			const selectedFiles = inputRef.current.files;
+			const selectedFiles = Array.from(inputRef.current?.files ?? []).slice(0, 5) as File[];
 
 			if (selectedFiles.length == 0) return false;
 			if (selectedFiles.length > 5) throw new Error('Cannot upload more than 5 images!');
@@ -59,24 +75,16 @@ const AddProperty = ({ initialValues, ...props }: any) => {
 						imagesUploader(files: $files, target: $target)
 				  }`,
 					variables: {
-						files: [null, null, null, null, null],
+						files: selectedFiles.map(() => null),
 						target: 'property',
 					},
 				}),
 			);
 			formData.append(
 				'map',
-				JSON.stringify({
-					'0': ['variables.files.0'],
-					'1': ['variables.files.1'],
-					'2': ['variables.files.2'],
-					'3': ['variables.files.3'],
-					'4': ['variables.files.4'],
-				}),
+				JSON.stringify(Object.fromEntries(selectedFiles.map((_, index) => [`${index}`, [`variables.files.${index}`]]))),
 			);
-			for (const key in selectedFiles) {
-				if (/^\d+$/.test(key)) formData.append(`${key}`, selectedFiles[key]);
-			}
+			selectedFiles.forEach((file, index) => formData.append(`${index}`, file));
 
 			const response = await axios.post(`${process.env.REACT_APP_API_GRAPHQL_URL}`, formData, {
 				headers: {
@@ -88,23 +96,20 @@ const AddProperty = ({ initialValues, ...props }: any) => {
 
 			const responseImages = response.data.data.imagesUploader;
 
-			console.log('+responseImages: ', responseImages);
-			setInsertPropertyData({ ...insertPropertyData, propertyImages: responseImages });
+			setInsertPropertyData((current) => ({ ...current, propertyImages: responseImages }));
 		} catch (err: any) {
-			console.log('err: ', err.message);
-			await sweetMixinErrorAlert(err.message);
+			await sweetErrorHandling(err);
 		}
 	}
 
 	const doDisabledCheck = () => {
 		if (
 			insertPropertyData.propertyTitle === '' ||
-			insertPropertyData.propertyPrice === 0 || // @ts-ignore
-			insertPropertyData.propertyType === '' || // @ts-ignore
-			insertPropertyData.propertyLocation === '' || // @ts-ignore
+			insertPropertyData.propertyPrice <= 0 ||
+			!insertPropertyData.propertyType ||
+			!insertPropertyData.propertyLocation ||
 			insertPropertyData.propertyAddress === '' || // @ts-ignore
-			insertPropertyData.propertyBarter === '' || // @ts-ignore
-			insertPropertyData.propertyRent === '' ||
+			(!insertPropertyData.propertyBarter && !insertPropertyData.propertyRent) ||
 			insertPropertyData.propertyRooms === 0 ||
 			insertPropertyData.propertyBeds === 0 ||
 			insertPropertyData.propertySquare === 0 ||
@@ -115,20 +120,29 @@ const AddProperty = ({ initialValues, ...props }: any) => {
 		}
 	};
 
-	const insertPropertyHandler = useCallback(async () => {}, [insertPropertyData]);
+	const insertPropertyHandler = useCallback(async () => {
+		try {
+			await createPropertyMutation({ variables: { input: { ...insertPropertyData, memberId: user._id } } });
+			await sweetTopSuccessAlert('Property added');
+			await router.push('/mypage?category=myProperties');
+		} catch (error) {
+			await sweetErrorHandling(error);
+		}
+	}, [createPropertyMutation, insertPropertyData, router, user._id]);
 
-	const updatePropertyHandler = useCallback(async () => {}, [insertPropertyData]);
+	const updatePropertyHandler = useCallback(async () => {
+		if (!propertyId) return;
+		try {
+			const input: PropertyUpdate = { ...insertPropertyData, _id: propertyId };
+			await updatePropertyMutation({ variables: { input } });
+			await sweetTopSuccessAlert('Property updated');
+			await router.push('/mypage?category=myProperties');
+		} catch (error) {
+			await sweetErrorHandling(error);
+		}
+	}, [insertPropertyData, propertyId, router, updatePropertyMutation]);
 
-	if (user?.memberType !== 'AGENT') {
-		router.back();
-	}
-
-	console.log('+insertPropertyData', insertPropertyData);
-
-	if (device === 'mobile') {
-		return <div>ADD NEW PROPERTY MOBILE PAGE</div>;
-	} else {
-		return (
+	return (
 			<div id="add-property-page">
 				<Stack className="main-title-box">
 					<Typography className="main-title">Add New Property</Typography>
@@ -444,11 +458,11 @@ const AddProperty = ({ initialValues, ...props }: any) => {
 
 						<Stack className="buttons-row">
 							{router.query.propertyId ? (
-								<Button className="next-button" disabled={doDisabledCheck()} onClick={updatePropertyHandler}>
+								<Button className="next-button" disabled={updating || doDisabledCheck()} onClick={updatePropertyHandler}>
 									<Typography className="next-button-text">Save</Typography>
 								</Button>
 							) : (
-								<Button className="next-button" disabled={doDisabledCheck()} onClick={insertPropertyHandler}>
+								<Button className="next-button" disabled={creating || doDisabledCheck()} onClick={insertPropertyHandler}>
 									<Typography className="next-button-text">Save</Typography>
 								</Button>
 							)}
@@ -456,8 +470,7 @@ const AddProperty = ({ initialValues, ...props }: any) => {
 					</Stack>
 				</div>
 			</div>
-		);
-	}
+	);
 };
 
 AddProperty.defaultProps = {

@@ -5,7 +5,7 @@ import useDeviceDetect from '../../libs/hooks/useDeviceDetect';
 import withLayoutBasic from '../../libs/components/layout/LayoutBasic';
 import { Button, Stack, Typography, Tab, Tabs, IconButton, Backdrop, Pagination } from '@mui/material';
 import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
-import { useReactiveVar } from '@apollo/client';
+import { useMutation, useQuery, useReactiveVar } from '@apollo/client';
 import Moment from 'react-moment';
 import { userVar } from '../../apollo/store';
 import ThumbUpOffAltIcon from '@mui/icons-material/ThumbUpOffAlt';
@@ -21,6 +21,11 @@ import { T } from '../../libs/types/common';
 import EditIcon from '@mui/icons-material/Edit';
 import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
 import { BoardArticle } from '../../libs/types/board-article/board-article';
+import { GET_BOARD_ARTICLE, GET_COMMENTS } from '../../apollo/user/query';
+import { CREATE_COMMENT, UPDATE_COMMENT, LIKE_TARGET_BOARD_ARTICLE } from '../../apollo/user/mutation';
+import { CommentGroup } from '../../libs/enums/comment.enum';
+import { CommentUpdate } from '../../libs/types/comment/comment.update';
+import { sweetErrorHandling, sweetTopSuccessAlert } from '../../libs/sweetAlert';
 const ToastViewerComponent = dynamic(() => import('../../libs/components/community/TViewer'), { ssr: false });
 
 export const getStaticProps = async ({ locale }: any) => ({
@@ -55,13 +60,35 @@ const CommunityDetail: NextPage = ({ initialInput, ...props }: T) => {
 	const [updatedCommentId, setUpdatedCommentId] = useState<string>('');
 	const [likeLoading, setLikeLoading] = useState<boolean>(false);
 	const [boardArticle, setBoardArticle] = useState<BoardArticle>();
+	const { data: articleData, refetch: refetchArticle } = useQuery(GET_BOARD_ARTICLE, {
+		variables: { input: articleId ?? '' },
+		skip: !router.isReady || !articleId,
+		fetchPolicy: 'network-only',
+	});
+	const { data: commentsData, refetch: refetchComments } = useQuery(GET_COMMENTS, {
+		variables: { input: searchFilter },
+		skip: !articleId,
+		fetchPolicy: 'network-only',
+	});
+	const [createCommentMutation] = useMutation(CREATE_COMMENT);
+	const [updateCommentMutation] = useMutation(UPDATE_COMMENT);
+	const [likeArticleMutation] = useMutation(LIKE_TARGET_BOARD_ARTICLE);
 
 	/** APOLLO REQUESTS **/
 
 	/** LIFECYCLES **/
 	useEffect(() => {
-		if (articleId) setSearchFilter({ ...searchFilter, search: { commentRefId: articleId } });
+		if (articleId) setSearchFilter((current) => ({ ...current, search: { commentRefId: articleId } }));
 	}, [articleId]);
+
+	useEffect(() => {
+		setBoardArticle(articleData?.getBoardArticle);
+	}, [articleData]);
+
+	useEffect(() => {
+		setComments(commentsData?.getComments?.list ?? []);
+		setTotal(commentsData?.getComments?.metaCounter?.total ?? 0);
+	}, [commentsData]);
 
 	/** HANDLERS **/
 	const tabChangeHandler = (event: React.SyntheticEvent, value: string) => {
@@ -75,9 +102,55 @@ const CommunityDetail: NextPage = ({ initialInput, ...props }: T) => {
 		);
 	};
 
-	const creteCommentHandler = async () => {};
+	const creteCommentHandler = async () => {
+		if (!user._id) {
+			await router.push(`/account/join?referrer=${encodeURIComponent(router.asPath)}`);
+			return;
+		}
+		if (!comment.trim() || !articleId) return;
+		try {
+			await createCommentMutation({
+				variables: { input: { commentGroup: CommentGroup.ARTICLE, commentContent: comment.trim(), commentRefId: articleId } },
+			});
+			setComment('');
+			setWordsCnt(0);
+			await refetchComments();
+			await sweetTopSuccessAlert('Comment added');
+		} catch (error) {
+			await sweetErrorHandling(error);
+		}
+	};
 
-	const updateButtonHandler = async (commentId: string, commentStatus?: CommentStatus.DELETE) => {};
+	const updateButtonHandler = async (commentId: string, commentStatus?: CommentStatus.DELETE) => {
+		try {
+			const input: CommentUpdate = { _id: commentId };
+			if (commentStatus) input.commentStatus = commentStatus;
+			else input.commentContent = updatedComment.trim();
+			await updateCommentMutation({ variables: { input } });
+			setOpenBackdrop(false);
+			await refetchComments();
+			await sweetTopSuccessAlert(commentStatus ? 'Comment removed' : 'Comment updated');
+		} catch (error) {
+			await sweetErrorHandling(error);
+		}
+	};
+
+	const likeArticleHandler = async () => {
+		if (!user._id) {
+			await router.push(`/account/join?referrer=${encodeURIComponent(router.asPath)}`);
+			return;
+		}
+		if (!articleId || likeLoading) return;
+		try {
+			setLikeLoading(true);
+			await likeArticleMutation({ variables: { input: articleId } });
+			await Promise.all([refetchArticle(), refetchComments()]);
+		} catch (error) {
+			await sweetErrorHandling(error);
+		} finally {
+			setLikeLoading(false);
+		}
+	};
 
 	const getCommentMemberImage = (imageUrl: string | undefined) => {
 		if (imageUrl) return `${process.env.REACT_APP_API_URL}/${imageUrl}`;
@@ -105,10 +178,7 @@ const CommunityDetail: NextPage = ({ initialInput, ...props }: T) => {
 		setSearchFilter({ ...searchFilter, page: value });
 	};
 
-	if (device === 'mobile') {
-		return <div>COMMUNITY DETAIL PAGE MOBILE</div>;
-	} else {
-		return (
+	return (
 			<div id="community-detail-page">
 				<div className="container">
 					<Stack className="main-box">
@@ -221,7 +291,7 @@ const CommunityDetail: NextPage = ({ initialInput, ...props }: T) => {
 									</Stack>
 									<Stack className="like-and-dislike">
 										<Stack className="top">
-											<Button>
+							<Button onClick={likeArticleHandler} disabled={likeLoading}>
 												{boardArticle?.meLiked ? <ThumbUpAltIcon /> : <ThumbUpOffAltIcon />}
 												<Typography className="text">{boardArticle?.articleLikes}</Typography>
 											</Button>
@@ -285,7 +355,7 @@ const CommunityDetail: NextPage = ({ initialInput, ...props }: T) => {
 																<DeleteForeverIcon sx={{ color: '#757575', cursor: 'pointer' }} />
 															</IconButton>
 															<IconButton
-																onClick={(e) => {
+											onClick={(e: React.MouseEvent<HTMLElement>) => {
 																	setUpdatedComment(commentData?.commentContent);
 																	setUpdatedCommentWordsCnt(commentData?.commentContent?.length);
 																	setUpdatedCommentId(commentData?._id);
@@ -386,8 +456,7 @@ const CommunityDetail: NextPage = ({ initialInput, ...props }: T) => {
 					</Stack>
 				</div>
 			</div>
-		);
-	}
+	);
 };
 CommunityDetail.defaultProps = {
 	initialInput: {

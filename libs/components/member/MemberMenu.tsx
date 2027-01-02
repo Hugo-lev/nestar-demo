@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import { Stack, Typography, Box, List, ListItem, Button } from '@mui/material';
 import useDeviceDetect from '../../hooks/useDeviceDetect';
 import Link from 'next/link';
 import { Member } from '../../types/member/member';
 import { REACT_APP_API_URL } from '../../config';
+import { useQuery } from '@apollo/client';
+import { GET_MEMBER } from '../../../apollo/user/query';
 
 interface MemberMenuProps {
 	subscribeHandler: any;
@@ -18,13 +20,18 @@ const MemberMenu = (props: MemberMenuProps) => {
 	const category: any = router.query?.category;
 	const [member, setMember] = useState<Member | null>(null);
 	const { memberId } = router.query;
+	const { data } = useQuery(GET_MEMBER, {
+		variables: { input: memberId ?? '' },
+		skip: !router.isReady || !memberId,
+		fetchPolicy: 'network-only',
+	});
+	useEffect(() => {
+		setMember(data?.getMember ?? null);
+	}, [data]);
 
 	/** APOLLO REQUESTS **/
 
-	if (device === 'mobile') {
-		return <div>MEMBER MENU MOBILE</div>;
-	} else {
-		return (
+	return (
 			<Stack width={'100%'} padding={'30px 24px'}>
 				<Stack className={'profile'}>
 					<Box component={'div'} className={'profile-img'}>
@@ -236,8 +243,7 @@ const MemberMenu = (props: MemberMenuProps) => {
 					</Stack>
 				</Stack>
 			</Stack>
-		);
-	}
+	);
 };
 
 export default MemberMenu;

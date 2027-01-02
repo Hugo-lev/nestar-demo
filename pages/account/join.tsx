@@ -1,6 +1,5 @@
 import React, { useCallback, useState } from 'react';
 import { NextPage } from 'next';
-import useDeviceDetect from '../../libs/hooks/useDeviceDetect';
 import withLayoutBasic from '../../libs/components/layout/LayoutBasic';
 import { Box, Button, Checkbox, FormControlLabel, FormGroup, Stack } from '@mui/material';
 import { useRouter } from 'next/router';
@@ -16,9 +15,9 @@ export const getStaticProps = async ({ locale }: any) => ({
 
 const Join: NextPage = () => {
 	const router = useRouter();
-	const device = useDeviceDetect();
 	const [input, setInput] = useState({ nick: '', password: '', phone: '', type: 'USER' });
 	const [loginView, setLoginView] = useState<boolean>(true);
+	const [isSubmitting, setIsSubmitting] = useState(false);
 
 	/** HANDLERS **/
 	const viewChangeHandler = (state: boolean) => {
@@ -42,31 +41,34 @@ const Join: NextPage = () => {
 	}, []);
 
 	const doLogin = useCallback(async () => {
-		console.warn(input);
+		if (isSubmitting) return;
+		setIsSubmitting(true);
 		try {
-			await logIn(input.nick, input.password);
-			await router.push(`${router.query.referrer ?? '/'}`);
+			await logIn(input.nick.trim(), input.password);
+			const referrer = typeof router.query.referrer === 'string' ? router.query.referrer : '/';
+			await router.push(referrer.startsWith('/') && !referrer.startsWith('//') ? referrer : '/');
 		} catch (err: any) {
-			await sweetMixinErrorAlert(err.message);
+			await sweetMixinErrorAlert(err?.message || 'Unable to log in. Please try again.');
+		} finally {
+			setIsSubmitting(false);
 		}
-	}, [input]);
+	}, [input.nick, input.password, isSubmitting, router]);
 
 	const doSignUp = useCallback(async () => {
-		console.warn(input);
+		if (isSubmitting) return;
+		setIsSubmitting(true);
 		try {
-			await signUp(input.nick, input.password, input.phone, input.type);
-			await router.push(`${router.query.referrer ?? '/'}`);
+			await signUp(input.nick.trim(), input.password, input.phone.trim(), input.type);
+			const referrer = typeof router.query.referrer === 'string' ? router.query.referrer : '/';
+			await router.push(referrer.startsWith('/') && !referrer.startsWith('//') ? referrer : '/');
 		} catch (err: any) {
-			await sweetMixinErrorAlert(err.message);
+			await sweetMixinErrorAlert(err?.message || 'Unable to create your account. Please try again.');
+		} finally {
+			setIsSubmitting(false);
 		}
-	}, [input]);
+	}, [input, isSubmitting, router]);
 
-	console.log('+input: ', input);
-
-	if (device === 'mobile') {
-		return <div>LOGIN MOBILE</div>;
-	} else {
-		return (
+	return (
 			<Stack className={'join-page'}>
 				<Stack className={'container'}>
 					<Stack className={'main'}>
@@ -97,7 +99,8 @@ const Join: NextPage = () => {
 								<div className={'input-box'}>
 									<span>Password</span>
 									<input
-										type="text"
+										type="password"
+										autoComplete={loginView ? 'current-password' : 'new-password'}
 										placeholder={'Enter Password'}
 										onChange={(e) => handleInput('password', e.target.value)}
 										required={true}
@@ -111,7 +114,7 @@ const Join: NextPage = () => {
 									<div className={'input-box'}>
 										<span>Phone</span>
 										<input
-											type="text"
+											type="tel"
 											placeholder={'Enter Phone'}
 											onChange={(e) => handleInput('phone', e.target.value)}
 											required={true}
@@ -157,20 +160,11 @@ const Join: NextPage = () => {
 									</div>
 								)}
 
-								{loginView && (
-									<div className={'remember-info'}>
-										<FormGroup>
-											<FormControlLabel control={<Checkbox defaultChecked size="small" />} label="Remember me" />
-										</FormGroup>
-										<a>Lost your password?</a>
-									</div>
-								)}
-
 								{loginView ? (
 									<Button
 										variant="contained"
 										endIcon={<img src="/img/icons/rightup.svg" alt="" />}
-										disabled={input.nick == '' || input.password == ''}
+										disabled={isSubmitting || input.nick.trim() === '' || input.password === ''}
 										onClick={doLogin}
 									>
 										LOGIN
@@ -178,7 +172,7 @@ const Join: NextPage = () => {
 								) : (
 									<Button
 										variant="contained"
-										disabled={input.nick == '' || input.password == '' || input.phone == '' || input.type == ''}
+										disabled={isSubmitting || input.nick.trim() === '' || input.password === '' || input.phone.trim() === ''}
 										onClick={doSignUp}
 										endIcon={<img src="/img/icons/rightup.svg" alt="" />}
 									>
@@ -206,12 +200,11 @@ const Join: NextPage = () => {
 								)}
 							</Box>
 						</Stack>
-						<Stack className={'right'}></Stack>
+						<Stack className={'right'} />
 					</Stack>
 				</Stack>
 			</Stack>
-		);
-	}
+	);
 };
 
 export default withLayoutBasic(Join);

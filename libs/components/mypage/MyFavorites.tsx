@@ -1,16 +1,23 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NextPage } from 'next';
 import useDeviceDetect from '../../hooks/useDeviceDetect';
 import { Pagination, Stack, Typography } from '@mui/material';
 import PropertyCard from '../property/PropertyCard';
 import { Property } from '../../types/property/property';
 import { T } from '../../types/common';
+import { useQuery } from '@apollo/client';
+import { GET_FAVORITES } from '../../../apollo/user/query';
 
 const MyFavorites: NextPage = () => {
 	const device = useDeviceDetect();
 	const [myFavorites, setMyFavorites] = useState<Property[]>([]);
 	const [total, setTotal] = useState<number>(0);
 	const [searchFavorites, setSearchFavorites] = useState<T>({ page: 1, limit: 6 });
+	const { data } = useQuery(GET_FAVORITES, { variables: { input: searchFavorites }, fetchPolicy: 'network-only' });
+	useEffect(() => {
+		setMyFavorites(data?.getFavorites?.list ?? []);
+		setTotal(data?.getFavorites?.metaCounter?.total ?? 0);
+	}, [data]);
 
 	/** APOLLO REQUESTS **/
 
@@ -19,10 +26,7 @@ const MyFavorites: NextPage = () => {
 		setSearchFavorites({ ...searchFavorites, page: value });
 	};
 
-	if (device === 'mobile') {
-		return <div>NESTAR MY FAVORITES MOBILE</div>;
-	} else {
-		return (
+	return (
 			<div id="my-favorites-page">
 				<Stack className="main-title-box">
 					<Stack className="right-box">
@@ -61,8 +65,7 @@ const MyFavorites: NextPage = () => {
 					</Stack>
 				) : null}
 			</div>
-		);
-	}
+	);
 };
 
 export default MyFavorites;

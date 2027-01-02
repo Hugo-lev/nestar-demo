@@ -40,10 +40,7 @@ const eventsData: EventData[] = [
 const EventCard = ({ event }: { event: EventData }) => {
 	const device = useDeviceDetect();
 
-	if (device === 'mobile') {
-		return <div>EVENT CARD</div>;
-	} else {
-		return (
+	return (
 			<Stack
 				className="event-card"
 				style={{
@@ -61,17 +58,13 @@ const EventCard = ({ event }: { event: EventData }) => {
 					<span>{event?.description}</span>
 				</Box>
 			</Stack>
-		);
-	}
+	);
 };
 
 const Events = () => {
 	const device = useDeviceDetect();
 
-	if (device === 'mobile') {
-		return <div>EVENT CARD</div>;
-	} else {
-		return (
+	return (
 			<Stack className={'events'}>
 				<Stack className={'container'}>
 					<Stack className={'info-box'}>
@@ -87,8 +80,7 @@ const Events = () => {
 					</Stack>
 				</Stack>
 			</Stack>
-		);
-	}
+	);
 };
 
 export default Events;

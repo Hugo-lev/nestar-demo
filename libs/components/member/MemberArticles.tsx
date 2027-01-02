@@ -28,10 +28,7 @@ const MemberArticles: NextPage = ({ initialInput, ...props }: any) => {
 		setSearchFilter({ ...searchFilter, page: value });
 	};
 
-	if (device === 'mobile') {
-		return <div>MEMBER ARTICLES MOBILE</div>;
-	} else {
-		return (
+	return (
 			<div id="member-articles-page">
 				<Stack className="main-title-box">
 					<Stack className="right-box">
@@ -66,8 +63,7 @@ const MemberArticles: NextPage = ({ initialInput, ...props }: any) => {
 					</Stack>
 				)}
 			</div>
-		);
-	}
+	);
 };
 
 MemberArticles.defaultProps = {

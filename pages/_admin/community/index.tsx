@@ -14,6 +14,10 @@ import { BoardArticle } from '../../../libs/types/board-article/board-article';
 import { BoardArticleCategory, BoardArticleStatus } from '../../../libs/enums/board-article.enum';
 import { sweetConfirmAlert, sweetErrorHandling } from '../../../libs/sweetAlert';
 import { BoardArticleUpdate } from '../../../libs/types/board-article/board-article.update';
+import { useMutation, useQuery } from '@apollo/client';
+import { GET_ALL_BOARD_ARTICLES_BY_ADMIN } from '../../../apollo/admin/query';
+import { REMOVE_BOARD_ARTICLE_BY_ADMIN, UPDATE_BOARD_ARTICLE_BY_ADMIN } from '../../../apollo/admin/mutation';
+import { sweetTopSuccessAlert } from '../../../libs/sweetAlert';
 
 const AdminCommunity: NextPage = ({ initialInquiry, ...props }: any) => {
 	const [anchorEl, setAnchorEl] = useState<any>([]);
@@ -24,11 +28,20 @@ const AdminCommunity: NextPage = ({ initialInquiry, ...props }: any) => {
 		communityInquiry?.search?.articleStatus ? communityInquiry?.search?.articleStatus : 'ALL',
 	);
 	const [searchType, setSearchType] = useState('ALL');
+	const { data, refetch } = useQuery(GET_ALL_BOARD_ARTICLES_BY_ADMIN, {
+		variables: { input: communityInquiry },
+		fetchPolicy: 'network-only',
+	});
+	const [updateArticleMutation] = useMutation(UPDATE_BOARD_ARTICLE_BY_ADMIN);
+	const [removeArticleMutation] = useMutation(REMOVE_BOARD_ARTICLE_BY_ADMIN);
 
 	/** APOLLO REQUESTS **/
 
 	/** LIFECYCLES **/
-	useEffect(() => {}, [communityInquiry]);
+	useEffect(() => {
+		setArticles(data?.getAllBoardArticlesByAdmin?.list ?? []);
+		setArticleTotal(data?.getAllBoardArticlesByAdmin?.metaCounter?.total ?? 0);
+	}, [data]);
 
 	/** HANDLERS **/
 	const changePageHandler = async (event: unknown, newPage: number) => {
@@ -96,9 +109,10 @@ const AdminCommunity: NextPage = ({ initialInquiry, ...props }: any) => {
 
 	const updateArticleHandler = async (updateData: BoardArticleUpdate) => {
 		try {
-			console.log('+updateData: ', updateData);
-
+			await updateArticleMutation({ variables: { input: updateData } });
 			menuIconCloseHandler();
+			await refetch();
+			await sweetTopSuccessAlert('Article updated');
 		} catch (err: any) {
 			menuIconCloseHandler();
 			sweetErrorHandling(err).then();
@@ -108,6 +122,9 @@ const AdminCommunity: NextPage = ({ initialInquiry, ...props }: any) => {
 	const removeArticleHandler = async (id: string) => {
 		try {
 			if (await sweetConfirmAlert('are you sure to remove?')) {
+				await removeArticleMutation({ variables: { input: id } });
+				await refetch();
+				await sweetTopSuccessAlert('Article removed');
 			}
 		} catch (err: any) {
 			sweetErrorHandling(err).then();
@@ -128,21 +145,21 @@ const AdminCommunity: NextPage = ({ initialInquiry, ...props }: any) => {
 						<Box component={'div'}>
 							<List className={'tab-menu'}>
 								<ListItem
-									onClick={(e) => tabChangeHandler(e, 'ALL')}
+									onClick={() => tabChangeHandler(undefined, 'ALL')}
 									value="ALL"
 									className={value === 'ALL' ? 'li on' : 'li'}
 								>
 									All
 								</ListItem>
 								<ListItem
-									onClick={(e) => tabChangeHandler(e, 'ACTIVE')}
+									onClick={() => tabChangeHandler(undefined, 'ACTIVE')}
 									value="ACTIVE"
 									className={value === 'ACTIVE' ? 'li on' : 'li'}
 								>
 									Active
 								</ListItem>
 								<ListItem
-									onClick={(e) => tabChangeHandler(e, 'DELETE')}
+									onClick={() => tabChangeHandler(undefined, 'DELETE')}
 									value="DELETE"
 									className={value === 'DELETE' ? 'li on' : 'li'}
 								>

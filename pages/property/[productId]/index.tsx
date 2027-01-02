@@ -1,9 +1,16 @@
-import { useRouter } from "next/router";
+import { useEffect } from 'react';
+import { useRouter } from 'next/router';
 
-const PropertyDetail = () => {
-  const router = useRouter();
-  const { productId } = router.query;
-  return <div>PROPERTY DETAIL {productId}</div>;
+const PropertyDetailRedirect = () => {
+	const router = useRouter();
+	const productId = router.query.productId;
+
+	useEffect(() => {
+		if (!router.isReady || typeof productId !== 'string') return;
+		void router.replace({ pathname: '/property/detail', query: { id: productId } });
+	}, [productId, router]);
+
+	return <main aria-live="polite">Loading property…</main>;
 };
 
-export default PropertyDetail;
+export default PropertyDetailRedirect;

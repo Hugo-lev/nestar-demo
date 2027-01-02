@@ -14,6 +14,10 @@ import { Property } from '../../../libs/types/property/property';
 import { PropertyLocation, PropertyStatus } from '../../../libs/enums/property.enum';
 import { sweetConfirmAlert, sweetErrorHandling } from '../../../libs/sweetAlert';
 import { PropertyUpdate } from '../../../libs/types/property/property.update';
+import { useMutation, useQuery } from '@apollo/client';
+import { GET_ALL_PROPERTIES_BY_ADMIN } from '../../../apollo/admin/query';
+import { REMOVE_PROPERTY_BY_ADMIN, UPDATE_PROPERTY_BY_ADMIN } from '../../../apollo/admin/mutation';
+import { sweetTopSuccessAlert } from '../../../libs/sweetAlert';
 
 const AdminProperties: NextPage = ({ initialInquiry, ...props }: any) => {
 	const [anchorEl, setAnchorEl] = useState<[] | HTMLElement[]>([]);
@@ -24,11 +28,20 @@ const AdminProperties: NextPage = ({ initialInquiry, ...props }: any) => {
 		propertiesInquiry?.search?.propertyStatus ? propertiesInquiry?.search?.propertyStatus : 'ALL',
 	);
 	const [searchType, setSearchType] = useState('ALL');
+	const { data, refetch } = useQuery(GET_ALL_PROPERTIES_BY_ADMIN, {
+		variables: { input: propertiesInquiry },
+		fetchPolicy: 'network-only',
+	});
+	const [updatePropertyMutation] = useMutation(UPDATE_PROPERTY_BY_ADMIN);
+	const [removePropertyMutation] = useMutation(REMOVE_PROPERTY_BY_ADMIN);
 
 	/** APOLLO REQUESTS **/
 
 	/** LIFECYCLES **/
-	useEffect(() => {}, [propertiesInquiry]);
+	useEffect(() => {
+		setProperties(data?.getAllPropertiesByAdmin?.list ?? []);
+		setPropertiesTotal(data?.getAllPropertiesByAdmin?.metaCounter?.total ?? 0);
+	}, [data]);
 
 	/** HANDLERS **/
 	const changePageHandler = async (event: unknown, newPage: number) => {
@@ -77,6 +90,9 @@ const AdminProperties: NextPage = ({ initialInquiry, ...props }: any) => {
 	const removePropertyHandler = async (id: string) => {
 		try {
 			if (await sweetConfirmAlert('Are you sure to remove?')) {
+				await removePropertyMutation({ variables: { input: id } });
+				await refetch();
+				await sweetTopSuccessAlert('Property removed');
 			}
 			menuIconCloseHandler();
 		} catch (err: any) {
@@ -109,8 +125,10 @@ const AdminProperties: NextPage = ({ initialInquiry, ...props }: any) => {
 
 	const updatePropertyHandler = async (updateData: PropertyUpdate) => {
 		try {
-			console.log('+updateData: ', updateData);
+			await updatePropertyMutation({ variables: { input: updateData } });
 			menuIconCloseHandler();
+			await refetch();
+			await sweetTopSuccessAlert('Property updated');
 		} catch (err: any) {
 			menuIconCloseHandler();
 			sweetErrorHandling(err).then();
@@ -128,28 +146,28 @@ const AdminProperties: NextPage = ({ initialInquiry, ...props }: any) => {
 						<Box component={'div'}>
 							<List className={'tab-menu'}>
 								<ListItem
-									onClick={(e) => tabChangeHandler(e, 'ALL')}
+									onClick={() => tabChangeHandler(undefined, 'ALL')}
 									value="ALL"
 									className={value === 'ALL' ? 'li on' : 'li'}
 								>
 									All
 								</ListItem>
 								<ListItem
-									onClick={(e) => tabChangeHandler(e, 'ACTIVE')}
+									onClick={() => tabChangeHandler(undefined, 'ACTIVE')}
 									value="ACTIVE"
 									className={value === 'ACTIVE' ? 'li on' : 'li'}
 								>
 									Active
 								</ListItem>
 								<ListItem
-									onClick={(e) => tabChangeHandler(e, 'SOLD')}
+									onClick={() => tabChangeHandler(undefined, 'SOLD')}
 									value="SOLD"
 									className={value === 'SOLD' ? 'li on' : 'li'}
 								>
 									Sold
 								</ListItem>
 								<ListItem
-									onClick={(e) => tabChangeHandler(e, 'DELETE')}
+									onClick={() => tabChangeHandler(undefined, 'DELETE')}
 									value="DELETE"
 									className={value === 'DELETE' ? 'li on' : 'li'}
 								>
